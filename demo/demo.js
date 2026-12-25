@@ -35,7 +35,11 @@ const lamp = new THREE.DirectionalLight(0xfff1dd, 2.1); lamp.castShadow = true; 
 const V = (...a) => new THREE.Vector3(...a);
 const wallGroup = new THREE.Group(), marks = new THREE.Group(); scene.add(wallGroup, marks);
 const skin = new THREE.MeshStandardMaterial({color:0xb98d75, roughness:0.8}), bodyGeometry = new THREE.BufferGeometry(), body = new THREE.Mesh(bodyGeometry, skin);
-body.castShadow = body.receiveShadow = true; body.visible = false; body.frustumCulled = false; scene.add(body);
+const climber = new THREE.Group(); climber.visible = false; climber.add(body); scene.add(climber); let worn = null, casting = true;
+body.castShadow = body.receiveShadow = true; body.frustumCulled = false;
+// Seen through while it fades from one position to the next.
+function look(opacity) { climber.children.forEach(m => [m.material].flat().forEach(q => { q.opacity = opacity; q.transparent = opacity < 1; })); cast(opacity > 0.5); }
+function cast(on) { if (on === casting) return; casting = on; climber.children.forEach(m => { m.castShadow = on; }); renderer.shadowMap.needsUpdate = dirty = true; }
 let dirty = true;
 
 function solid(part, smooth) {
@@ -44,6 +48,51 @@ function solid(part, smooth) {
   if (smooth) g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({color:part.color, roughness:0.85, side:THREE.DoubleSide, flatShading:!smooth}));
   m.castShadow = m.receiveShadow = true; return m; }
+
+// ---- what the climber wears (see Dress in demodata.py): clothes have their own points in every position, shoes and hair are moved by bones
+const FABRIC = {roughness:0.95, side:THREE.DoubleSide}, BLANK = 0.3;  // empty fabric around a logo, as a share of its width
+function drawing(w, h, back, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = back; g.fillRect(0, 0, w, h); draw(g);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; }
+function logoDrawing(logo, back) {
+  const [a, b] = logo.size, m = BLANK * a, k = 2048 / (a + 2 * m);
+  return drawing(2048, Math.round(k * (b + 2 * m)), back, g => { g.fillStyle = '#f2f3f5'; g.beginPath();
+    for (const ring of logo.rings) { ring.forEach((p, i) => g[i ? 'lineTo' : 'moveTo']((p[0] + m) * k, (p[1] + m) * k)); g.closePath(); } g.fill('evenodd'); }); }
+function bibDrawing() {
+  return drawing(1000, 725, '#f3f2ee', g => { g.fillStyle = '#17181b';  // 001
+    for (const x of [215, 500]) { g.beginPath(); g.ellipse(x, 370, 112, 190, 0, 0, 7); g.ellipse(x, 370, 54, 130, 0, 0, 7); g.fill('evenodd'); }
+    g.beginPath(); [[755, 560], [755, 265], [690, 300], [690, 240], [775, 180], [815, 180], [815, 560]].forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p)); g.fill();
+    g.fillStyle = '#8d9096'; for (const x of [40, 960]) for (const y of [40, 685]) { g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill(); } }); }
+// Where a point of the shirt is on the logo's drawing: 0 to 1 from left to right and from bottom to top.
+function onLogo(p, print, width, size) {
+  const d = p.map((x, i) => x - print.middle[i]), along = v => d[0] * v[0] + d[1] * v[1] + d[2] * v[2], tall = width * size[1] / size[0], m = BLANK * width;
+  return [0.5 + along(print.right) / (width + 2 * m), 0.5 + along(print.up) / (tall + 2 * m)]; }
+// Shoes and hair in a position: every point is carried by up to three bones, as `place` in kit.py.
+function placed(points, frames, shares) {
+  const out = new Float32Array(points.length);
+  for (let k = 0, n = 0; k < points.length; k += 3, n++) { let first = 1; for (const w of shares) first -= w[n];
+    for (let j = 0; j < frames.length; j++) { const f = frames[j], w = j ? shares[j - 1][n] : first;
+      if (w) for (let i = 0; i < 3; i++) out[k + i] += w * (f[3 * i] * points[k] + f[3 * i + 1] * points[k + 1] + f[3 * i + 2] * points[k + 2] + f[9 + i]); } }
+  return out; }
+function undress() { climber.children.filter(m => m !== body).forEach(m => { m.geometry.dispose(); [m.material].flat().forEach(q => { q.map?.dispose(); q.dispose(); }); climber.remove(m); }); worn = null; }
+function dress(outfit) {
+  undress(); if (!outfit) return;
+  const piece = (index, material) => { const g = new THREE.BufferGeometry(); g.setIndex(new THREE.BufferAttribute(index, 1)); const m = new THREE.Mesh(g, material); m.castShadow = casting; m.receiveShadow = true; m.frustumCulled = false; climber.add(m); return m; };
+  const plain = color => new THREE.MeshStandardMaterial({...FABRIC, color}), printed = map => new THREE.MeshStandardMaterial({...FABRIC, map});
+  const [shorts, shirt] = outfit.clothes, index = faces(shirt.faces), print = logoDrawing(outfit.logo, shirt.color), clothes = [piece(faces(shorts.faces), plain(shorts.color)), piece(index, [...outfit.patches.map(() => printed(print)), plain(shirt.color)]), piece(faces(outfit.bib_faces), printed(bibDrawing()))];
+  let from = 0; outfit.patches.forEach((p, k) => { p.corners = [...new Set(index.subarray(from, from + 3 * p.faces))]; clothes[1].geometry.addGroup(from, 3 * p.faces, k); from += 3 * p.faces; }); clothes[1].geometry.addGroup(from, index.length - from, outfit.patches.length);
+  const [down, across] = outfit.bib, uv = new Float32Array(2 * down * across); for (let i = 0; i < down; i++) for (let k = 0; k < across; k++) uv.set([k / (across - 1), i / (down - 1)], 2 * (i * across + k));
+  clothes[2].geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  worn = {outfit, clothes, stiff:outfit.stiff.map(p => ({...p, points:points(p.points), shares:p.shares.map(t => { let sum = 0; return Float32Array.from(ints(t), d => (sum += d) / 100); }), mesh:piece(faces(p.faces), plain(p.color))}))}; }
+function wear(s) {
+  if (!worn) return;
+  const put = (mesh, p) => { mesh.geometry.setAttribute('position', new THREE.BufferAttribute(p, 3)); mesh.geometry.computeVertexNormals(); };
+  worn.clothes.forEach((mesh, k) => { const p = points(s.clothes[k]); put(mesh, p);
+    if (k !== 1) return;
+    const uv = new Float32Array(p.length / 3 * 2);
+    worn.outfit.patches.forEach((patch, j) => { for (const c of patch.corners) uv.set(onLogo([p[3 * c], p[3 * c + 1], p[3 * c + 2]], s.prints[j], patch.width, worn.outfit.logo.size), 2 * c); });
+    mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); });
+  for (const q of worn.stiff) put(q.mesh, placed(q.points, q.frames.map(j => s.frames[j]), q.shares)); }
 
 // ---- camera: it follows the climber until the visitor turns the view
 const orbit = {target:V(), radius:7, theta:0.3, phi:1.45}; let goal = null, own = false, wallBox = new THREE.Box3();
@@ -116,8 +165,8 @@ function rod(a, b, r, color, cone) {
 
 function showSkin(k) {
   const s = wall.route.stances[k]; s.unpacked ??= points(s.skin);
-  if (wall.route.shown !== k) { bodyGeometry.setAttribute('position', new THREE.BufferAttribute(s.unpacked, 3)); bodyGeometry.computeVertexNormals(); wall.route.shown = k; }
-  body.visible = true; }
+  if (wall.route.shown !== k) { bodyGeometry.setAttribute('position', new THREE.BufferAttribute(s.unpacked, 3)); bodyGeometry.computeVertexNormals(); wear(s); wall.route.shown = k; }
+  climber.visible = true; }
 function showMarks() {
   marks.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); marks.clear();
   if (part !== 'route') return setTags([]);
@@ -154,7 +203,7 @@ function show() {
   const build = part === 'build', n = wall.pieces.length;
   wall.pieces.forEach((p, k) => { const u = build ? Math.min(1, Math.max(0, time - k)) : 1, away = Math.pow(1 - u, 3);
     p.group.visible = u > 0; p.group.position.copy(p.out).multiplyScalar(away * 1.5); });
-  if (build) body.visible = false; else showSkin(at);
+  if (build) climber.visible = false; else showSkin(at);
   const step = build ? Math.floor(time + 1e-6) : at, slider = $('time');
   slider.max = last(); slider.value = build ? Math.ceil(time - 1e-6) : at;
   slider.setAttribute('aria-valuetext', build ? `${step} of ${n} pieces` : at ? `Move ${at}` : 'Start position');
@@ -165,7 +214,7 @@ function show() {
 function dots() { const n = last(); $('dots').textContent = ''; for (let k = 0; k <= n; k++) { const i = document.createElement('i'); i.style.left = `${100 * k / n}%`;
   if (part === 'route' && k && wall.route.moves[k - 1].momentum) i.className = 'big'; $('dots').append(i); } }
 function setPart(name) {
-  part = name; held = 0; heading = null; fade = null; skin.opacity = 1; skin.transparent = false; body.castShadow = true;
+  part = name; held = 0; heading = null; fade = null; look(1);
   for (const p of ['build', 'route']) $('to-' + p).setAttribute('aria-pressed', p === name);
   $('about-build').hidden = name !== 'build'; $('about-route').hidden = $('about-moves').hidden = name !== 'route'; dots(); show(); showMarks(); follow(); }
 function goTo(k) {  // a position of the climb: the old one fades out, the new one fades in, nothing moves in between
@@ -183,7 +232,7 @@ $('play').onclick = () => {
   playing = !playing; heading = null; show(); };
 $('next').onclick = () => stepTo(Math.floor(current() + 1e-6) + 1);
 $('back').onclick = () => stepTo(Math.ceil(current() - 1e-6) - 1);
-$('time').oninput = () => { const k = +$('time').value; playing = false; if (part === 'build') { heading = null; time = k; show(); } else { fade = null; skin.opacity = 1; skin.transparent = false; body.castShadow = true; at = k; show(); showMarks(); follow(); } };
+$('time').oninput = () => { const k = +$('time').value; playing = false; if (part === 'build') { heading = null; time = k; show(); } else { fade = null; look(1); at = k; show(); showMarks(); follow(); } };
 $('to-build').onclick = () => { playing = !STILL; time = 0; setPart('build'); };
 $('to-route').onclick = () => { playing = false; at = 0; setPart('route'); };
 $('forces').onchange = () => { $('force-note').hidden = !$('forces').checked; show(); showMarks(); follow(); };
@@ -193,7 +242,7 @@ addEventListener('keydown', e => { if (!wall || e.target.tagName === 'INPUT' || 
 
 // ---- loading a wall
 async function open(entry) {
-  playing = false; wall = null; $('now').hidden = true; body.visible = false; marks.clear(); setTags([]); $('to-route').disabled = true; $('wait').hidden = false;
+  playing = false; wall = null; $('now').hidden = true; climber.visible = false; marks.clear(); setTags([]); $('to-route').disabled = true; $('wait').hidden = false;
   document.querySelectorAll('#walls button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === entry.id));
   $('scan').textContent = entry.scan;
   const got = await load(`${entry.folder}/wall.json`, mb => { $('wait').textContent = `Loading the wall, ${mb.toFixed(1)} MB`; });
@@ -211,7 +260,7 @@ async function open(entry) {
   const mine = wall, button = $('to-route'); button.textContent = '2. Loading';  // the climb loads while the wall goes up
   const route = await load(`${entry.folder}/route.json`, mb => { button.textContent = `2. Loading, ${mb.toFixed(1)} MB`; });
   if (wall !== mine) return;
-  bodyGeometry.setIndex(new THREE.BufferAttribute(faces(route.faces), 1)); route.shown = null; wall.route = route;
+  bodyGeometry.setIndex(new THREE.BufferAttribute(faces(route.faces), 1)); dress(route.outfit); route.shown = null; wall.route = route;
   const quick = route.moves.map((m, k) => m.momentum ? k + 1 : 0).filter(Boolean), list = quick.length > 1 ? `${quick.slice(0, -1).join(', ')} and ${quick.at(-1)}` : `${quick}`;
   $('summary').textContent = `${route.stances.length} positions, joined by ${route.moves.length} moves of one hand or foot. In each one a virtual ${route.mass_kg} kg climber can hold still: the forces balance, nothing slips and no joint is overloaded, for the grip and strength we assume.`;
   $('momentum-note').textContent = quick.length ? `Moves ${list}, ringed under the slider, may need momentum. For these the program found no balanced position on the other three limbs. That is no proof that there is none.` : '';
@@ -233,7 +282,7 @@ function frame(now) {
     if (fade) { fade.t += dt / 0.16; const u = Math.min(1, fade.t);
       if (!fade.swapped && u >= 1) { at = fade.to; fade.swapped = true; fade.t = 0; show(); showMarks(); follow(); }
       else if (fade.swapped && u >= 1) fade = null;
-      skin.transparent = !!fade; skin.opacity = !fade ? 1 : fade.swapped ? Math.min(1, fade.t) : 1 - u; const casts = skin.opacity > 0.5; if (casts !== body.castShadow) { body.castShadow = casts; renderer.shadowMap.needsUpdate = true; } dirty = true; } }
+      look(!fade ? 1 : fade.swapped ? Math.min(1, fade.t) : 1 - u); dirty = true; } }
   if (goal) { const f = 1 - Math.exp(-5 * dt); orbit.target.lerp(goal.target, f); let off = orbit.target.distanceTo(goal.target); for (const k of ['radius', 'theta', 'phi']) { orbit[k] += f * (goal[k] - orbit[k]); off += Math.abs(goal[k] - orbit[k]); } if (off < 1e-3) goal = null; place(); }
   if (dirty) { dirty = false; renderer.render(scene, camera); placeTags(); }
   requestAnimationFrame(frame); }
