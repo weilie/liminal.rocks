@@ -1,40 +1,108 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" href="../liminal-logo-transparent.png" type="image/png">
-    <title>Liminal: finding a start position</title>
-    <meta name="description" content="A computer search for a body position that holds the start of a boulder problem.">
-    <style>
-        body { background: #000; color: #e8e8ea; font: 17px/1.55 system-ui, sans-serif; margin: 0; }
-        main { max-width: 38rem; margin: 0 auto; padding: 12vh 24px 64px; }
-        h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 1rem; text-wrap: balance; }
-        a { color: #f0a83c; }
-        .views { list-style: none; margin: 2rem 0; padding: 0; }
-        .views li { border-top: 1px solid #333; padding: 1rem 0; }
-        .views li:last-child { border-bottom: 1px solid #333; }
-        .views a { font-size: 1.15rem; font-weight: 600; }
-        .views p { margin: .25rem 0 0; color: #b4b4ba; }
-        footer { color: #96969e; font-size: .85rem; }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liminal: climbing a boulder</title>
+<meta name="description" content="A boulder wall is put together piece by piece, then a calculated climber goes from the start to the finish, one position at a time.">
+<meta name="claude:search" content="An interactive 3D page about a climbing boulder. First the wall is put together piece by piece, then a virtual climber is shown in 15 calculated positions from the start to the finish. Play, step, turn the view and switch on the forces at the holds. Dark, with orange and black holds.">
+<style>
+  :root { color-scheme:dark; --bg:#14161a; --panel:#1c1f25; --line:#2c313a; --text:#e8e8ea; --muted:#a9b0bc; --accent:#f0a83c; }
+  * { box-sizing:border-box; min-width:0; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  #app { display:grid; height:100%; grid-template:"head side" auto "view side" minmax(0,1fr) "bar side" auto / minmax(0,1fr) 360px; }
+  header { grid-area:head; display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center; padding:12px 18px; background:var(--panel); border-bottom:1px solid var(--line); }
+  h1 { font-size:20px; line-height:1.2; margin:0; font-weight:650; flex:1 1 300px; text-wrap:balance; }
+  #walls { display:flex; gap:6px; list-style:none; margin:0; padding:0; }
+  #walls button { display:flex; flex-direction:column; align-items:center; line-height:1.15; padding:5px 11px; }
+  #walls small { font-size:12px; font-weight:400; }
+  #view { grid-area:view; position:relative; overflow:hidden; }
+  #view canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  #view canvas:active { cursor:grabbing; }
+  #now { position:absolute; left:14px; top:14px; max-width:min(400px, calc(100% - 28px)); pointer-events:none; background:rgba(14,16,19,.86); border:1px solid var(--line); border-radius:10px; padding:9px 14px; }
+  #now b { display:block; font-size:19px; line-height:1.25; } #now span { color:var(--muted); font-size:15px; }
+  #now em { display:block; font-style:normal; color:var(--accent); font-size:15px; font-weight:600; }
+  #tags { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+  .tag { position:absolute; left:0; top:0; white-space:nowrap; font-size:13px; line-height:1.3; padding:2px 7px; border-radius:6px; background:rgba(14,16,19,.86); border:1px solid #4a5160; }
+  .tag.moved { background:var(--accent); border-color:var(--accent); color:#14161a; font-weight:650; }
+  #views { position:absolute; right:12px; bottom:12px; }
+  #wait { position:absolute; inset:0; display:grid; place-content:center; text-align:center; color:var(--muted); padding:20px; pointer-events:none; }
+  #bar { grid-area:bar; background:var(--panel); border-top:1px solid var(--line); padding:10px 18px 12px; display:grid; gap:6px 12px; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; }
+  #parts { display:flex; gap:6px; } #steps { display:flex; gap:6px; }
+  #track { position:relative; }
+  #time { display:block; width:100%; height:32px; margin:0; accent-color:var(--accent); }
+  #dots { position:relative; height:12px; margin:0 8px; } #dots i { position:absolute; top:2px; width:7px; height:7px; margin-left:-3.5px; border-radius:50%; background:#596170; }
+  #dots i.on { background:var(--text); } #dots i.big { width:11px; height:11px; margin-left:-5.5px; top:0; background:none; border:2px solid var(--accent); } #dots i.big.on { background:var(--accent); }
+  button { background:#2a2f38; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 13px; font:inherit; min-height:44px; cursor:pointer; }
+  button:hover:not(:disabled) { background:#363d49; } button:disabled { color:var(--muted); cursor:not-allowed; background:none; border-style:dashed; }
+  button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline:2px solid #7fb2ff; outline-offset:2px; }
+  button[aria-pressed=true] { background:var(--text); color:#14161a; border-color:var(--text); }
+  #play { min-width:84px; background:var(--accent); border-color:var(--accent); color:#14161a; font-weight:650; } #play:hover { background:#ffbd58; }
+  aside { grid-area:side; background:var(--panel); border-left:1px solid var(--line); overflow:auto; }
+  section { padding:14px 18px; border-bottom:1px solid var(--line); } h2 { font-size:16px; margin:0 0 8px; font-weight:650; }
+  p { margin:0 0 10px; } section > :last-child { margin-bottom:0; } .muted, aside footer { color:var(--muted); font-size:14px; } a { color:var(--accent); }
+  dl { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:0; margin:0; } dl > div { display:contents; }
+  dt, dd { margin:0; padding:5px 10px 5px 0; border-top:1px solid var(--line); } dl > div:first-child > * { border-top:0; } dd:last-child { padding-right:0; text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .moved dt, .moved dd:nth-child(2) { color:var(--accent); font-weight:650; }
+  label { display:flex; gap:10px; align-items:center; min-height:44px; cursor:pointer; } input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent); flex:none; }
+  aside footer { padding:14px 18px 22px; } [hidden] { display:none !important; }
+  @media (max-width:900px) {
+    html, body { height:auto; }
+    #app { height:auto; grid-template:"head" auto "view" calc(100svh - 285px) "bar" auto "side" auto / minmax(0,1fr); }
+    #view { min-height:300px; } aside { border-left:0; }
+    header { padding:10px 14px; } h1 { font-size:18px; flex-basis:100%; } #walls { width:100%; } #walls li { flex:1; display:flex; } #walls button { width:100%; padding:4px 0; justify-content:center; } #walls small { font-size:12px; letter-spacing:-.02em; white-space:nowrap; }
+    #bar { grid-template-columns:minmax(0,1fr); padding:8px 14px 10px; } #parts button, #steps button { flex:1; } #track { order:-1; }
+    #now { left:10px; top:10px; padding:7px 11px; max-width:calc(100% - 20px); } #now b { font-size:17px; } #now span, #now em { font-size:14px; }
+  }
+</style>
 </head>
 <body>
-<main>
-    <h1>Can a climber hold the start of this boulder?</h1>
-    <p>A program looks for a body position that reaches all four holds and that a 75&nbsp;kg intermediate climber is strong enough to keep. It made four attempts here, and two worked.</p>
-    <ul class="views">
-        <li><a href="replay.html">Watch the search</a>
-            <p>Every attempt step by step, including the two that failed.</p></li>
-        <li><a href="viewer.html">See where the effort goes</a>
-            <p>The positions that worked, with the three hardest-working joints highlighted.</p></li>
-    </ul>
-    <p>Both are 3D: drag to turn, scroll to zoom. Each page is about 5&nbsp;MB.</p>
+<div id="app">
+  <header>
+    <h1>A computer works out how to climb this boulder</h1>
+    <ul id="walls" aria-label="Choose a boulder"></ul>
+  </header>
+  <div id="view">
+    <canvas id="c" aria-label="3D view of the wall. Drag to turn, scroll or pinch to zoom."></canvas>
+    <div id="tags" aria-hidden="true"></div>
+    <div id="now" aria-live="polite" hidden><b></b><span></span><em></em></div>
+    <div id="views"><button id="reset" hidden>Reset view</button></div>
+    <div id="wait" role="status">Loading the wall</div>
+  </div>
+  <div id="bar">
+    <div id="parts"><button id="to-build" aria-pressed="true">1. The wall</button><button id="to-route" aria-pressed="false" disabled>2. The climb</button></div>
+    <div id="track"><input id="time" type="range" min="0" max="1" step="1" value="0" aria-label="Step"><div id="dots" aria-hidden="true"></div></div>
+    <div id="steps"><button id="back">Back</button><button id="play">Play</button><button id="next">Next</button></div>
+  </div>
+  <aside>
+    <section id="about-build">
+      <h2>The wall goes up</h2>
+      <p>This is a boulder from a climbing final. The bare wall comes first, then the big shapes, then the small holds.</p>
+      <p class="muted">The order is our guess, not the order the route setters used.</p>
+    </section>
+    <section id="about-route" hidden>
+      <h2>Where the climber holds on</h2>
+      <dl id="limbs"></dl>
+      <label><input type="checkbox" id="forces"> Show the forces at the holds</label>
+      <p class="muted" id="force-note" hidden>Each arrow is the push or pull of a hold on the climber; a longer arrow is a stronger force. 100&nbsp;% is the climber’s whole weight. This is one way the forces can balance; others are possible.</p>
+    </section>
+    <section id="about-moves" hidden>
+      <h2>What you are seeing</h2>
+      <p id="summary"></p>
+      <p><b>The motion between positions is not solved yet</b>, so the picture cuts from one position to the next. The dots link the old hold to the new one; they are not a path.</p>
+      <p id="momentum-note"></p>
+    </section>
+    <section class="muted"><p>Drag to turn, scroll or pinch to zoom, and drag with two fingers or Shift to move the view. The arrow keys step.</p></section>
     <footer>
-        <p>Wall: simplified and redrawn from measurements of the scan “IFSC Climbing Worldcup Morioka 2022 Final W2” by OnlineObservation. It is not the original model, and OnlineObservation and the IFSC are not involved in this page.</p>
-        <p>Body: GNM Body by Google, Apache 2.0.</p>
-        <p>A non-commercial research demo. The positions are calculated, not recorded from a climber.</p>
+      <p>Wall: redrawn in simple shapes from measurements of the scan “<span id="scan"></span>” by OnlineObservation (CC BY-NC-ND 4.0). It is not the original model, and small details of the holds are made up.</p>
+      <p>OnlineObservation and the IFSC are not involved in this page.</p>
+      <p>Body: GNM Body by Google, Apache 2.0.</p>
+      <p>A non-commercial research demo. The positions are calculated, not recorded from a climber.</p>
+      <p>Earlier demo: <a href="replay.html">the search for a start position</a> and <a href="viewer.html">where the effort goes</a>.</p>
     </footer>
-</main>
+  </aside>
+</div>
+<script src="three.js"></script>
+<script src="demo.js"></script>
 </body>
 </html>
