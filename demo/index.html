@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="../liminal-logo-transparent.png" type="image/png">
+    <title>Liminal: finding a start position</title>
+    <meta name="description" content="A computer search for a body position that holds the start of a boulder problem.">
+    <style>
+        body { background: #000; color: #e8e8ea; font: 17px/1.55 system-ui, sans-serif; margin: 0; }
+        main { max-width: 38rem; margin: 0 auto; padding: 12vh 24px 64px; }
+        h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 1rem; text-wrap: balance; }
+        a { color: #f0a83c; }
+        .views { list-style: none; margin: 2rem 0; padding: 0; }
+        .views li { border-top: 1px solid #333; padding: 1rem 0; }
+        .views li:last-child { border-bottom: 1px solid #333; }
+        .views a { font-size: 1.15rem; font-weight: 600; }
+        .views p { margin: .25rem 0 0; color: #b4b4ba; }
+        footer { color: #96969e; font-size: .85rem; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Can a climber hold the start of this boulder?</h1>
+    <p>A program looks for a body position that reaches all four holds and that a 75&nbsp;kg intermediate climber is strong enough to keep. It made four attempts here, and two worked.</p>
+    <ul class="views">
+        <li><a href="replay.html">Watch the search</a>
+            <p>Every attempt step by step, including the two that failed.</p></li>
+        <li><a href="viewer.html">See where the effort goes</a>
+            <p>The positions that worked, with the three hardest-working joints highlighted.</p></li>
+    </ul>
+    <p>Both are 3D: drag to turn, scroll to zoom. Each page is about 5&nbsp;MB.</p>
+    <footer>
+        <p>Wall: simplified and redrawn from measurements of the scan “IFSC Climbing Worldcup Morioka 2022 Final W2” by OnlineObservation. It is not the original model, and OnlineObservation and the IFSC are not involved in this page.</p>
+        <p>Body: GNM Body by Google, Apache 2.0.</p>
+        <p>A non-commercial research demo. The positions are calculated, not recorded from a climber.</p>
+    </footer>
+</main>
+</body>
+</html>
