@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Liminal: climbing a boulder</title>
-<meta name="description" content="A boulder wall is put together piece by piece, then a calculated climber goes from the start to the finish, one position at a time.">
-<meta name="claude:search" content="An interactive 3D page about a climbing boulder. First the wall is put together piece by piece, then a virtual climber is shown in 15 calculated positions from the start to the finish. Play, step, turn the view and switch on the forces at the holds. Dark, with orange and black holds.">
+<meta name="description" content="Four boulder walls are put together piece by piece. On the solved one, a calculated climber goes from the start to the finish, one position at a time.">
+<meta name="claude:search" content="An interactive 3D page about four climbing boulders, W1 to W4. Each wall is put together piece by piece. On W2, the solved one, a virtual climber is shown in 15 calculated positions from the start to the finish. Play, step, turn the view and switch on the forces at the holds. Dark, with orange and black holds.">
 <style>
   :root { color-scheme:dark; --bg:#14161a; --panel:#1c1f25; --line:#2c313a; --text:#e8e8ea; --muted:#a9b0bc; --accent:#f0a83c; }
   * { box-sizing:border-box; min-width:0; }
@@ -15,7 +15,7 @@
   h1 { font-size:20px; line-height:1.2; margin:0; font-weight:650; flex:1 1 300px; text-wrap:balance; }
   #walls { display:flex; gap:6px; list-style:none; margin:0; padding:0; }
   #walls button { display:flex; flex-direction:column; align-items:center; line-height:1.15; padding:5px 11px; }
-  #walls small { font-size:12px; font-weight:400; }
+  #walls small, #to-route small { display:block; font-size:12px; line-height:1.15; font-weight:400; }
   #view { grid-area:view; position:relative; overflow:hidden; }
   #view canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
   #view canvas:active { cursor:grabbing; }
@@ -79,6 +79,7 @@
       <h2>The wall goes up</h2>
       <p>This is a boulder from a climbing final. The bare wall comes first, then the big shapes, then the small holds.</p>
       <p class="muted">The order is our guess, not the order the route setters used.</p>
+      <p id="unsolved" hidden><b>The climb on this boulder is not solved yet.</b> Pick a boulder marked “solved” to see one.</p>
     </section>
     <section id="about-route" hidden>
       <h2>Where the climber holds on</h2>
@@ -94,7 +95,7 @@
     </section>
     <section class="muted"><p>Drag to turn, scroll or pinch to zoom, and drag with two fingers or Shift to move the view. The arrow keys step.</p></section>
     <footer>
-      <p>Wall: redrawn in simple shapes from measurements of the scan “<span id="scan"></span>” by OnlineObservation (CC BY-NC-ND 4.0). It is not the original model, and small details of the holds are made up.</p>
+      <p>Walls: redrawn in simple shapes from measurements of the scans <span id="scans">“IFSC Climbing Worldcup Morioka 2022 Final W1” to “W4”</span> by OnlineObservation (CC BY-NC-ND 4.0). They are not the original models, and small details of the holds are made up.</p>
       <p>OnlineObservation and the IFSC are not involved in this page.</p>
       <p>Body: GNM Body by Google, Apache 2.0. Clothes, shoes, hair and a slightly slimmer figure are only drawn on; the positions are calculated for the model’s standard body.</p>
       <p>A non-commercial research demo. The positions are calculated, not recorded from a climber.</p>

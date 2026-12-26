@@ -208,7 +208,7 @@ function show() {
   slider.max = last(); slider.value = build ? Math.ceil(time - 1e-6) : at;
   slider.setAttribute('aria-valuetext', build ? `${step} of ${n} pieces` : at ? `Move ${at}` : 'Start position');
   [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k <= step));
-  $('play').textContent = playing ? 'Pause' : 'Play'; $('back').disabled = build && step === 0 && !time; $('next').disabled = !build && at === last();
+  $('play').textContent = playing ? 'Pause' : 'Play'; $('back').disabled = build && step === 0 && !time; $('next').disabled = build ? !wall.entry.solved && time >= n : at === last();
   words(); renderer.shadowMap.needsUpdate = dirty = true; }
 
 function dots() { const n = last(); $('dots').textContent = ''; for (let k = 0; k <= n; k++) { const i = document.createElement('i'); i.style.left = `${100 * k / n}%`;
@@ -240,12 +240,14 @@ addEventListener('keydown', e => { if (!wall || e.target.tagName === 'INPUT' || 
   if (e.key === 'ArrowRight') { e.preventDefault(); stepTo(Math.floor(current() + 1e-6) + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); stepTo(Math.ceil(current() - 1e-6) - 1); }
   else if (e.key === ' ' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') { e.preventDefault(); $('play').click(); } });
 
-// ---- loading a wall
+// ---- loading a wall: each one when it is picked
+let chosen = null;
 async function open(entry) {
-  playing = false; wall = null; $('now').hidden = true; climber.visible = false; marks.clear(); setTags([]); $('to-route').disabled = true; $('wait').hidden = false;
+  chosen = entry; playing = false; wall = null; part = 'build'; fade = null; $('now').hidden = true; climber.visible = false; marks.clear(); setTags([]); $('to-route').disabled = true; $('wait').hidden = false; $('wait').textContent = 'Loading the wall';
   document.querySelectorAll('#walls button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === entry.id));
-  $('scan').textContent = entry.scan;
-  const got = await load(`${entry.folder}/wall.json`, mb => { $('wait').textContent = `Loading the wall, ${mb.toFixed(1)} MB`; });
+  $('unsolved').hidden = entry.solved; routeButton(entry.solved ? '2. Loading' : '2. The climb', entry.solved ? '' : 'not solved yet');
+  const got = await load(`${entry.folder}/wall.json`, mb => { if (chosen === entry) $('wait').textContent = `Loading the wall, ${mb.toFixed(1)} MB`; });
+  if (chosen !== entry) return;  // another wall was picked meanwhile
   wallGroup.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); wallGroup.clear();
   const bare = new THREE.Group(); got.wall.forEach(p => bare.add(solid(p, false))); wallGroup.add(bare); wallBox.setFromObject(bare);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(5, 64), new THREE.MeshStandardMaterial({color:0x3a3f48, roughness:1})); floor.rotation.x = -Math.PI / 2; floor.position.set((wallBox.min.x + wallBox.max.x) / 2, wallBox.min.y - 0.002, 1); floor.receiveShadow = true; wallGroup.add(floor);
@@ -257,14 +259,16 @@ async function open(entry) {
   measure(); const corners = []; bare.children.forEach(m => { const q = m.geometry.attributes.position; for (let i = 0; i < q.count; i++) corners.push(V().fromBufferAttribute(q, i)); });
   wall = {entry, pieces, corners, route:null}; $('wait').hidden = true; time = STILL ? pieces.length : 0; at = 0; own = false; $('reset').hidden = true; setPart('build'); follow(true);
   playing = !STILL; show();
-  const mine = wall, button = $('to-route'); button.textContent = '2. Loading';  // the climb loads while the wall goes up
-  const route = await load(`${entry.folder}/route.json`, mb => { button.textContent = `2. Loading, ${mb.toFixed(1)} MB`; });
+  if (!entry.solved) return;
+  const mine = wall;  // the climb loads while the wall goes up
+  const route = await load(`${entry.folder}/route.json`, mb => { if (wall === mine) routeButton(`2. Loading, ${mb.toFixed(1)} MB`); });
   if (wall !== mine) return;
   bodyGeometry.setIndex(new THREE.BufferAttribute(faces(route.faces), 1)); dress(route.outfit); route.shown = null; wall.route = route;
   const quick = route.moves.map((m, k) => m.momentum ? k + 1 : 0).filter(Boolean), list = quick.length > 1 ? `${quick.slice(0, -1).join(', ')} and ${quick.at(-1)}` : `${quick}`;
   $('summary').textContent = `${route.stances.length} positions, joined by ${route.moves.length} moves of one hand or foot. In each one a virtual ${route.mass_kg} kg climber can hold still: the forces balance, nothing slips and no joint is overloaded, for the grip and strength we assume.`;
   $('momentum-note').textContent = quick.length ? `Moves ${list}, ringed under the slider, may need momentum. For these the program found no balanced position on the other three limbs. That is no proof that there is none.` : '';
-  button.textContent = '2. The climb'; button.disabled = false; show(); }
+  routeButton('2. The climb'); $('to-route').disabled = false; show(); }
+function routeButton(text, note) { $('to-route').textContent = text; if (note) { const s = document.createElement('small'); s.textContent = note; $('to-route').append(s); } }
 
 // ---- loop: draws only when something changed
 let before = performance.now(), wide = 0, high = 0;
@@ -276,7 +280,7 @@ function frame(now) {
   if (wall) {
     if (part === 'build') {
       const n = wall.pieces.length;
-      if (playing) { if (time < n) { time = Math.min(n, time + dt / SECONDS_PER_PIECE); show(); } else { held += dt; if (held > 1.2 && wall.route) { at = 0; setPart('route'); } } }
+      if (playing) { if (time < n) { time = Math.min(n, time + dt / SECONDS_PER_PIECE); show(); } else if (!wall.entry.solved) { playing = false; show(); } else { held += dt; if (held > 1.2 && wall.route) { at = 0; setPart('route'); } } }
       else if (heading !== null) { const way = heading - time, by = dt * Math.max(1.4, 2.5 * Math.abs(way)); time = Math.abs(way) <= by || STILL ? heading : time + Math.sign(way) * by; if (time === heading) heading = null; show(); } }
     else if (playing && !fade) { held += dt; if (held > SECONDS_PER_POSITION) { if (at < last()) goTo(at + 1); else { playing = false; show(); } } }
     if (fade) { fade.t += dt / 0.16; const u = Math.min(1, fade.t);
@@ -289,7 +293,7 @@ function frame(now) {
 
 load('walls.json').then(list => {
   walls = list;
-  for (const w of walls) { const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small'); b.dataset.id = w.id; b.textContent = w.name; s.textContent = w.folder ? 'solved' : 'not solved yet'; b.append(s); b.disabled = !w.folder; b.onclick = () => open(w).catch(failed); li.append(b); $('walls').append(li); }
-  requestAnimationFrame(frame); return open(walls.find(w => w.folder)); }).catch(failed);
+  for (const w of walls) { const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small'); b.dataset.id = w.id; b.textContent = w.name; s.textContent = w.solved ? 'solved' : 'not solved yet'; b.append(s); b.disabled = !w.folder; b.onclick = () => open(w).catch(error => { if (chosen === w) failed(error); }); li.append(b); $('walls').append(li); }
+  requestAnimationFrame(frame); $('scans').textContent = walls.map(w => `“${w.scan}”`).join(', '); return open(walls.find(w => w.solved) ?? walls.find(w => w.folder)); }).catch(failed);
 function failed(error) { $('wait').hidden = false; $('wait').textContent = 'The 3D data could not be loaded. Please reload the page.'; console.error(error); }
 }
