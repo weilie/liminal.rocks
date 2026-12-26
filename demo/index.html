@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Liminal: climbing a boulder</title>
-<meta name="description" content="Four boulder walls are put together piece by piece. On the solved one, a calculated climber goes from the start to the finish, one position at a time.">
-<meta name="claude:search" content="An interactive 3D page about four climbing boulders, W1 to W4. Each wall is put together piece by piece. On W2, the solved one, a virtual climber is shown in 15 calculated positions from the start to the finish. Play, step, turn the view and switch on the forces at the holds. Dark, with orange and black holds.">
+<title>Liminal: climbing a wall</title>
+<meta name="description" content="Four boulders and a lead wall are put together piece by piece. On the solved boulder, a calculated climber goes from the start to the finish, one position at a time.">
+<meta name="claude:search" content="An interactive 3D page about four climbing boulders, W1 to W4, and a 13 m lead wall. Each wall is put together piece by piece. On W2, the solved one, a virtual climber is shown in 15 calculated positions from the start to the finish. Play, step, turn the view and switch on the forces at the holds. Dark, with colourful holds.">
 <style>
   :root { color-scheme:dark; --bg:#14161a; --panel:#1c1f25; --line:#2c313a; --text:#e8e8ea; --muted:#a9b0bc; --accent:#f0a83c; }
   * { box-sizing:border-box; min-width:0; }
@@ -36,7 +36,7 @@
   button { background:#2a2f38; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 13px; font:inherit; min-height:44px; cursor:pointer; }
   button:hover:not(:disabled) { background:#363d49; } button:disabled { color:var(--muted); cursor:not-allowed; background:none; border-style:dashed; }
   button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline:2px solid #7fb2ff; outline-offset:2px; }
-  button[aria-pressed=true] { background:var(--text); color:#14161a; border-color:var(--text); }
+  button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { background:var(--text); color:#14161a; border-color:var(--text); }
   #play { min-width:84px; background:var(--accent); border-color:var(--accent); color:#14161a; font-weight:650; } #play:hover { background:#ffbd58; }
   aside { grid-area:side; background:var(--panel); border-left:1px solid var(--line); overflow:auto; }
   section { padding:14px 18px; border-bottom:1px solid var(--line); } h2 { font-size:16px; margin:0 0 8px; font-weight:650; }
@@ -48,9 +48,9 @@
   aside footer { padding:14px 18px 22px; } [hidden] { display:none !important; }
   @media (max-width:900px) {
     html, body { height:auto; }
-    #app { height:auto; grid-template:"head" auto "view" calc(100svh - 285px) "bar" auto "side" auto / minmax(0,1fr); }
+    #app { height:auto; grid-template:"head" auto "view" calc(100svh - 301px) "bar" auto "side" auto / minmax(0,1fr); }
     #view { min-height:300px; } aside { border-left:0; }
-    header { padding:10px 14px; } h1 { font-size:18px; flex-basis:100%; } #walls { width:100%; } #walls li { flex:1; display:flex; } #walls button { width:100%; padding:4px 0; justify-content:center; } #walls small { font-size:12px; letter-spacing:-.02em; white-space:nowrap; }
+    header { padding:10px 14px; } h1 { font-size:18px; flex-basis:100%; } #walls { width:100%; } #walls li { flex:1; display:flex; } #walls button { width:100%; padding:4px 0; justify-content:center; } #walls small { font-size:12px; letter-spacing:-.02em; text-wrap:balance; }
     #bar { grid-template-columns:minmax(0,1fr); padding:8px 14px 10px; } #parts button, #steps button { flex:1; } #track { order:-1; }
     #now { left:10px; top:10px; padding:7px 11px; max-width:calc(100% - 20px); } #now b { font-size:17px; } #now span, #now em { font-size:14px; }
   }
@@ -59,8 +59,8 @@
 <body>
 <div id="app">
   <header>
-    <h1>A computer works out how to climb this boulder</h1>
-    <ul id="walls" aria-label="Choose a boulder"></ul>
+    <h1>A computer works out how to climb this wall</h1>
+    <ul id="walls" aria-label="Choose a wall"></ul>
   </header>
   <div id="view">
     <canvas id="c" aria-label="3D view of the wall. Drag to turn, scroll or pinch to zoom."></canvas>
@@ -77,9 +77,9 @@
   <aside>
     <section id="about-build">
       <h2>The wall goes up</h2>
-      <p>This is a boulder from a climbing final. The bare wall comes first, then the big shapes, then the small holds.</p>
+      <p><span id="kind">This is a boulder from a climbing final.</span> The bare wall comes first, then the big shapes, then the small holds.</p>
       <p class="muted">The order is our guess, not the order the route setters used.</p>
-      <p id="unsolved" hidden><b>The climb on this boulder is not solved yet.</b> Pick a boulder marked “solved” to see one.</p>
+      <p id="unsolved" hidden><b>The climb on this wall is not solved yet.</b> Pick a wall marked “solved” to see one.</p>
     </section>
     <section id="about-route" hidden>
       <h2>Where the climber holds on</h2>
@@ -95,7 +95,8 @@
     </section>
     <section class="muted"><p>Drag to turn, scroll or pinch to zoom, and drag with two fingers or Shift to move the view. The arrow keys step.</p></section>
     <footer>
-      <p>Walls: redrawn in simple shapes from measurements of the scans <span id="scans">“IFSC Climbing Worldcup Morioka 2022 Final W1” to “W4”</span> by OnlineObservation (CC BY-NC-ND 4.0). They are not the original models, and small details of the holds are made up.</p>
+      <p>Boulders W1 to W4: redrawn in simple shapes from measurements of the scans “IFSC Climbing Worldcup Morioka 2022 Final W1” to “W4” by OnlineObservation (CC BY-NC-ND 4.0). They are not the original models, and small details of the holds are made up.</p>
+      <p>Lead wall: <a href="https://sketchfab.com/3d-models/ifsc-ngf-fukuoka-2025-team-lead-final-a-3bb2d8e8405e4830888529d9762c0012">“IFSC NGF Fukuoka 2025 Team Lead Final A”</a> by OnlineObservation, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Changed: holds cut out, simplified or smoothed, backs filled in, recoloured, moved onto a flat wall.</p>
       <p>OnlineObservation and the IFSC are not involved in this page.</p>
       <p>Body: GNM Body by Google, Apache 2.0. Clothes, shoes, hair and a slightly slimmer figure are only drawn on; the positions are calculated for the model’s standard body.</p>
       <p>A non-commercial research demo. The positions are calculated, not recorded from a climber.</p>

@@ -4,7 +4,7 @@
 {
 const $ = id => document.getElementById(id);
 const LIMBS = ['Left hand', 'Right hand', 'Left foot', 'Right foot'], SMALL = matchMedia('(max-width:900px)'), STILL = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const ACCENT = 0xf0a83c, MARK = 0xf4f6fa, SECONDS_PER_PIECE = 1.1, SECONDS_PER_POSITION = 2.6, ARROW = 0.75;  // metres per body weight
+const ACCENT = 0xf0a83c, MARK = 0xf4f6fa, SECONDS_PER_PIECE = 1.1, LONGEST = 40, SECONDS_PER_POSITION = 2.6, ARROW = 0.75;  // LONGEST: seconds for a whole wall; ARROW: metres per body weight
 
 // ---- packed numbers: differences as variable-length bytes in base64
 function ints(text) {
@@ -29,7 +29,7 @@ async function load(url, told) {
 const canvas = $('c'), renderer = new THREE.WebGLRenderer({canvas, antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;  // only when something in the scene moves, not with the camera
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, 0.05, 60); scene.background = new THREE.Color(0x23272e);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, 0.05, 100); scene.background = new THREE.Color(0x23272e);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x74777e, 1.7));
 const lamp = new THREE.DirectionalLight(0xfff1dd, 2.1); lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.normalBias = 0.015; lamp.shadow.bias = -0.0005; scene.add(lamp, lamp.target);
 const V = (...a) => new THREE.Vector3(...a);
@@ -106,7 +106,7 @@ function fit(list, theta, phi, top, side, bottom, least) {
     target.addScaledVector(right, (x0 + x1) / 2 * radius * t * camera.aspect).addScaledVector(up, ((y0 + y1) / 2 - midY) * radius * t);
     radius = Math.max(least, radius * Math.max((x1 - x0) / roomX, (y1 - y0) / roomY)); }
   return {target, radius, theta, phi}; }
-function wallView() { return fit(wall.corners, 0.28, 1.47, SMALL.matches ? 70 : 40, 14, 18, 1); }
+function wallView() { const view = fit(wall.corners, 0.28, 1.47, SMALL.matches ? 70 : 40, 14, 18, 1); wall.away = view.radius; return view; }
 function climberView(k) {
   const s = wall.route.stances[k], list = s.points.filter(Boolean).map(p => V(...p)), before = k && wall.route.stances[k - 1].points[wall.route.moves[k - 1].limb];
   if (before) list.push(V(...before));
@@ -132,7 +132,7 @@ canvas.addEventListener('pointermove', e => {
     orbit.target.addScaledVector(V().setFromMatrixColumn(m, 0), -dx * k).addScaledVector(V().setFromMatrixColumn(m, 1), dy * k); }
   else { orbit.theta -= dx * 0.006; orbit.phi = Math.min(2.6, Math.max(0.15, orbit.phi - dy * 0.006)); }
   place(); });
-const zoom = f => { orbit.radius = Math.min(20, Math.max(0.4, orbit.radius * f)); };
+const zoom = f => { orbit.radius = Math.min(Math.max(20, 1.5 * (wall?.away ?? 0)), Math.max(0.4, orbit.radius * f)); };
 canvas.addEventListener('wheel', e => { e.preventDefault(); turned(); zoom(Math.exp(e.deltaY * 0.001)); place(); }, {passive:false});
 $('reset').onclick = () => { own = false; $('reset').hidden = true; follow(); };
 
@@ -207,11 +207,11 @@ function show() {
   const step = build ? Math.floor(time + 1e-6) : at, slider = $('time');
   slider.max = last(); slider.value = build ? Math.ceil(time - 1e-6) : at;
   slider.setAttribute('aria-valuetext', build ? `${step} of ${n} pieces` : at ? `Move ${at}` : 'Start position');
-  [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k <= step));
+  [...$('dots').children].forEach(d => d.classList.toggle('on', d.step <= step));
   $('play').textContent = playing ? 'Pause' : 'Play'; $('back').disabled = build && step === 0 && !time; $('next').disabled = build ? !wall.entry.solved && time >= n : at === last();
   words(); renderer.shadowMap.needsUpdate = dirty = true; }
 
-function dots() { const n = last(); $('dots').textContent = ''; for (let k = 0; k <= n; k++) { const i = document.createElement('i'); i.style.left = `${100 * k / n}%`;
+function dots() { const n = last(), every = n > 40 ? 10 : 1; $('dots').textContent = ''; for (let k = 0; k <= n; k += every) { const i = document.createElement('i'); i.step = k; i.style.left = `${100 * k / n}%`;
   if (part === 'route' && k && wall.route.moves[k - 1].momentum) i.className = 'big'; $('dots').append(i); } }
 function setPart(name) {
   part = name; held = 0; heading = null; fade = null; look(1);
@@ -245,14 +245,15 @@ let chosen = null;
 async function open(entry) {
   chosen = entry; playing = false; wall = null; part = 'build'; fade = null; $('now').hidden = true; climber.visible = false; marks.clear(); setTags([]); $('to-route').disabled = true; $('wait').hidden = false; $('wait').textContent = 'Loading the wall';
   document.querySelectorAll('#walls button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === entry.id));
-  $('unsolved').hidden = entry.solved; routeButton(entry.solved ? '2. Loading' : '2. The climb', entry.solved ? '' : 'not solved yet');
+  $('unsolved').hidden = entry.solved; $('kind').textContent = 'This is a boulder from a climbing final.'; routeButton(entry.solved ? '2. Loading' : '2. The climb', entry.solved ? '' : 'not solved yet');
   const got = await load(`${entry.folder}/wall.json`, mb => { if (chosen === entry) $('wait').textContent = `Loading the wall, ${mb.toFixed(1)} MB`; });
   if (chosen !== entry) return;  // another wall was picked meanwhile
   wallGroup.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); wallGroup.clear();
   const bare = new THREE.Group(); got.wall.forEach(p => bare.add(solid(p, false))); wallGroup.add(bare); wallBox.setFromObject(bare);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(5, 64), new THREE.MeshStandardMaterial({color:0x3a3f48, roughness:1})); floor.rotation.x = -Math.PI / 2; floor.position.set((wallBox.min.x + wallBox.max.x) / 2, wallBox.min.y - 0.002, 1); floor.receiveShadow = true; wallGroup.add(floor);
+  const deep = wallBox.max.z, floor = new THREE.Mesh(new THREE.CircleGeometry(Math.max(5, deep + 2), 64), new THREE.MeshStandardMaterial({color:0x3a3f48, roughness:1})); floor.rotation.x = -Math.PI / 2; floor.position.set((wallBox.min.x + wallBox.max.x) / 2, wallBox.min.y - 0.002, Math.max(1, deep / 2)); floor.receiveShadow = true; wallGroup.add(floor);
   const pieces = got.pieces.map(p => { const group = new THREE.Group(), round = p.parts.reduce((n, q) => n + q.points.count, 0) > 100;
     p.parts.forEach(q => group.add(solid(q, round))); wallGroup.add(group); return {...p, parts:null, group, out:V(...p.out)}; });
+  if (entry.kind === 'lead') $('kind').textContent = `This is a lead wall from a climbing final, climbed on a rope. It is about ${Math.round(wallBox.max.y - wallBox.min.y)} m high.`;
   const middle = wallBox.getCenter(V()), r = 0.62 * wallBox.getSize(V()).length();
   lamp.target.position.copy(middle); lamp.position.copy(middle).addScaledVector(V(-0.55, 0.75, 1).normalize(), 2 * r);
   Object.assign(lamp.shadow.camera, {left:-r, right:r, bottom:-r, top:r, near:0.1, far:4 * r}); lamp.shadow.camera.updateProjectionMatrix();
@@ -280,7 +281,7 @@ function frame(now) {
   if (wall) {
     if (part === 'build') {
       const n = wall.pieces.length;
-      if (playing) { if (time < n) { time = Math.min(n, time + dt / SECONDS_PER_PIECE); show(); } else if (!wall.entry.solved) { playing = false; show(); } else { held += dt; if (held > 1.2 && wall.route) { at = 0; setPart('route'); } } }
+      if (playing) { if (time < n) { time = Math.min(n, time + dt / Math.min(SECONDS_PER_PIECE, LONGEST / n)); show(); } else if (!wall.entry.solved) { playing = false; show(); } else { held += dt; if (held > 1.2 && wall.route) { at = 0; setPart('route'); } } }
       else if (heading !== null) { const way = heading - time, by = dt * Math.max(1.4, 2.5 * Math.abs(way)); time = Math.abs(way) <= by || STILL ? heading : time + Math.sign(way) * by; if (time === heading) heading = null; show(); } }
     else if (playing && !fade) { held += dt; if (held > SECONDS_PER_POSITION) { if (at < last()) goTo(at + 1); else { playing = false; show(); } } }
     if (fade) { fade.t += dt / 0.16; const u = Math.min(1, fade.t);
@@ -294,6 +295,6 @@ function frame(now) {
 load('walls.json').then(list => {
   walls = list;
   for (const w of walls) { const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small'); b.dataset.id = w.id; b.textContent = w.name; s.textContent = w.solved ? 'solved' : 'not solved yet'; b.append(s); b.disabled = !w.folder; b.onclick = () => open(w).catch(error => { if (chosen === w) failed(error); }); li.append(b); $('walls').append(li); }
-  requestAnimationFrame(frame); $('scans').textContent = walls.map(w => `“${w.scan}”`).join(', '); return open(walls.find(w => w.solved) ?? walls.find(w => w.folder)); }).catch(failed);
+  requestAnimationFrame(frame); return open(walls.find(w => w.solved) ?? walls.find(w => w.folder)); }).catch(failed);
 function failed(error) { $('wait').hidden = false; $('wait').textContent = 'The 3D data could not be loaded. Please reload the page.'; console.error(error); }
 }
